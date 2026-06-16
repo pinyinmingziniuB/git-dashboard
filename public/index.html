@@ -744,11 +744,12 @@ function invertSelection() {
 }
 
 async function stageFile(file) {
-  try { await api(`/api/repos/${activeRepoId}/stage`, { method:'POST', body:{files:[file]} }); await refreshRepos(); await renderContent(); } catch(e) { toast(e.message,'error'); }
+  try { await api(`/api/repos/${activeRepoId}/stage`, { method:'POST', body:{files:[file]} }); await refreshRepos(); await renderContent(); } catch(e) { console.error('stageFile error:', e); toast(e.message,'error'); }
 }
 async function stageSelected() {
+  console.log('stageSelected called, selectedFiles:', selectedFiles.length, 'repo:', activeRepoId);
   if (selectedFiles.length === 0) return toast('请先选择文件', 'info');
-  try { await api(`/api/repos/${activeRepoId}/stage`, { method:'POST', body:{files:selectedFiles} }); selectedFiles=[]; await refreshRepos(); await renderContent(); } catch(e) { toast(e.message,'error'); }
+  try { await api(`/api/repos/${activeRepoId}/stage`, { method:'POST', body:{files:selectedFiles} }); selectedFiles=[]; await refreshRepos(); await renderContent(); } catch(e) { console.error('stageSelected error:', e); toast(e.message,'error'); }
 }
 async function unstageFile(file) {
   try { await api(`/api/repos/${activeRepoId}/unstage`, { method:'POST', body:{files:[file]} }); await refreshRepos(); await renderContent(); } catch(e) { toast(e.message,'error'); }
