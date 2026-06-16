@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Git Dashboard</title>
+<style>
+/* ─── CSS Variables & Theme ─── */
+:root {
+  --bg: #ffffff; --bg2: #f5f7fa; --bg3: #e8ecf1;
+  --text: #1a1a2e; --text2: #4a5568; --text3: #718096;
+  --border: #dde1e6; --accent: #4f6ef7; --accent2: #3b5de7;
+  --green: #38a169; --yellow: #d69e2e; --red: #e53e3e;
+  --gray: #a0aec0; --card: #ffffff; --shadow: 0 2px 8px rgba(0,0,0,0.08);
+  --radius: 8px; --font: -apple-system, 'Microsoft YaHei', sans-serif;
+  --scrollbar-bg: #e8ecf1; --scrollbar-thumb: #a0aec0;
+}
+[data-theme="dark"] {
+  --bg: #1a1b2e; --bg2: #232440; --bg3: #2d2f4a;
+  --text: #e2e8f0; --text2: #a0aec0; --text3: #718096;
+  --border: #363858; --accent: #6c8cff; --accent2: #5a78f0;
+  --card: #262748; --shadow: 0 2px 12px rgba(0,0,0,0.3);
+  --scrollbar-bg: #2d2f4a; --scrollbar-thumb: #4a4d6a;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: var(--font); font-size: 14px;
+  background: var(--bg); color: var(--text);
+  display: flex; height: 100vh; overflow: hidden;
+  transition: background 0.3s, color 0.3s;
+}
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--scrollbar-bg); }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+
+/* ─── Sidebar ─── */
+.sidebar {
+  width: 260px; min-width: 260px; background: var(--bg2);
+  border-right: 1px solid var(--border); display: flex;
+  flex-direction: column; transition: background 0.3s;
+}
+.sidebar-header {
+  padding: 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.sidebar-header h2 { font-size: 16px; font-weight: 600; }
+.sidebar-actions { display: flex; gap: 4px; }
+.sidebar-actions button {
+  width: 30px; height: 30px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text); border-radius: 6px;
+  cursor: pointer; font-size: 14px; display: flex;
+  align-items: center; justify-content: center; transition: all 0.2s;
+}
+.sidebar-actions button:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.repo-list { flex: 1; overflow-y: auto; padding: 8px; }
+.repo-item {
+  padding: 10px 12px; border-radius: var(--radius); cursor: pointer;
+  margin-bottom: 4px; transition: all 0.15s; border: 1px solid transparent;
+  display: flex; align-items: center; gap: 8px; position: relative;
+}
+.repo-item:hover { background: var(--bg3); }
+.repo-item.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.repo-item .repo-icon { font-size: 16px; }
+.repo-item .repo-info { flex: 1; min-width: 0; }
+.repo-item .repo-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.repo-item .repo-meta { font-size: 11px; color: var(--text3); margin-top: 2px; display: flex; gap: 8px; }
+.repo-item.active .repo-meta { color: rgba(255,255,255,0.7); }
+.repo-item .repo-badge {
+  font-size: 10px; padding: 1px 6px; border-radius: 10px; font-weight: 600;
+}
+.repo-item .repo-badge.dirty { background: var(--yellow); color: #fff; }
+.repo-item .repo-badge.ahead { background: var(--accent); color: #fff; }
+.sidebar-footer { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+.sidebar-footer button { flex: 1; padding: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 6px; cursor: pointer; font-size: 12px; transition: all 0.2s; }
+.sidebar-footer button:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* ─── Main Content ─── */
+.main {
+  flex: 1; display: flex; flex-direction: column; overflow: hidden;
+}
+.toolbar {
+  padding: 10px 16px; border-bottom: 1px solid var(--border);
+  background: var(--bg2); display: flex; align-items: center;
+  justify-content: space-between; gap: 12px;
+}
+.toolbar-left { display: flex; align-items: center; gap: 8px; }
+.toolbar-right { display: flex; align-items: center; gap: 8px; }
+.toolbar .repo-title { font-size: 15px; font-weight: 600; }
+.toolbar .repo-branch {
+  font-size: 12px; background: var(--accent); color: #fff;
+  padding: 3px 10px; border-radius: 12px; font-weight: 500;
+}
+.toolbar button, .toolbar .btn {
+  padding: 6px 14px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text); border-radius: 6px;
+  cursor: pointer; font-size: 12px; transition: all 0.2s;
+  white-space: nowrap;
+}
+.toolbar button:hover, .toolbar .btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.toolbar button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.toolbar button.primary:hover { background: var(--accent2); }
+.toolbar button.danger { background: var(--red); color: #fff; border-color: var(--red); }
+.toolbar button.danger:hover { opacity: 0.85; }
+.toolbar button.small { padding: 4px 10px; font-size: 11px; }
+
+/* ─── Tabs ─── */
+.tabs {
+  display: flex; background: var(--bg2); border-bottom: 1px solid var(--border);
+  padding: 0 16px; gap: 0;
+}
+.tab {
+  padding: 10px 16px; cursor: pointer; border-bottom: 2px solid transparent;
+  font-size: 13px; color: var(--text2); transition: all 0.2s;
+  white-space: nowrap;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
+.tab .count { font-size: 11px; margin-left: 4px; opacity: 0.7; }
+
+/* ─── Content Area ─── */
+.content { flex: 1; overflow-y: auto; padding: 16px; }
+.empty-state {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; height: 100%; color: var(--text3); gap: 12px;
+}
+.empty-state .icon { font-size: 48px; }
+.empty-state p { font-size: 14px; }
+
+/* ─── Status Cards ─── */
+.status-cards { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.status-card {
+  flex: 1; min-width: 100px; background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow);
+  text-align: center;
+}
+.status-card .num { font-size: 28px; font-weight: 700; }
+.status-card .label { font-size: 12px; color: var(--text3); margin-top: 4px; }
+.status-card.green .num { color: var(--green); }
+.status-card.yellow .num { color: var(--yellow); }
+.status-card.red .num { color: var(--red); }
+.status-card.blue .num { color: var(--accent); }
+
+/* ─── File Lists ─── */
+.section { margin-bottom: 20px; }
+.section-title {
+  font-size: 13px; font-weight: 600; margin-bottom: 8px;
+  padding: 6px 10px; background: var(--bg3); border-radius: 6px;
+  display: flex; align-items: center; gap: 8px;
+}
+.section-title .badge {
+  font-size: 11px; padding: 2px 8px; border-radius: 10px; color: #fff;
+  font-weight: 600;
+}
+.section-title .badge.staged { background: var(--green); }
+.section-title .badge.modified { background: var(--yellow); }
+.section-title .badge.untracked { background: var(--gray); }
+.section-title .badge.deleted { background: var(--red); }
+.file-list { list-style: none; }
+.file-item {
+  display: flex; align-items: center; padding: 6px 10px;
+  border-radius: 4px; cursor: pointer; gap: 8px; font-size: 13px;
+  border: 1px solid transparent; transition: all 0.15s;
+}
+.file-item:hover { background: var(--bg3); }
+.file-item input[type="checkbox"] { cursor: pointer; }
+.file-item .file-name { flex: 1; font-family: 'Cascadia Code', 'Consolas', monospace; font-size: 12px; }
+.file-item .file-type { font-size: 11px; color: var(--text3); margin-right: 8px; }
+.file-actions { display: flex; gap: 4px; }
+.file-actions button {
+  font-size: 11px; padding: 2px 8px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text2); border-radius: 4px;
+  cursor: pointer; transition: all 0.2s;
+}
+.file-actions button:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.bulk-actions { display: flex; gap: 6px; margin-bottom: 10px; }
+.bulk-actions button {
+  font-size: 11px; padding: 5px 12px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text); border-radius: 4px;
+  cursor: pointer; transition: all 0.2s;
+}
+.bulk-actions button:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.bulk-actions button.danger:hover { background: var(--red); border-color: var(--red); }
+
+/* ─── Commit input ─── */
+.commit-box { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; }
+.commit-box input {
+  flex: 1; padding: 8px 12px; border: 1px solid var(--border);
+  border-radius: 6px; font-size: 13px; background: var(--bg);
+  color: var(--text); font-family: var(--font);
+}
+.commit-box input:focus { outline: none; border-color: var(--accent); }
+.commit-box button {
+  padding: 8px 20px; background: var(--green); color: #fff; border: none;
+  border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500;
+}
+.commit-box button:hover { opacity: 0.9; }
+
+/* ─── Log List ─── */
+.log-search { display: flex; gap: 8px; margin-bottom: 12px; }
+.log-search input {
+  padding: 6px 10px; border: 1px solid var(--border);
+  border-radius: 6px; font-size: 12px; background: var(--bg);
+  color: var(--text); flex: 1;
+}
+.log-search input:focus { outline: none; border-color: var(--accent); }
+.log-item {
+  padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: var(--radius); margin-bottom: 6px;
+  cursor: pointer; transition: all 0.15s; background: var(--card);
+}
+.log-item:hover { border-color: var(--accent); }
+.log-item .log-hash { font-family: monospace; font-size: 12px; color: var(--accent); font-weight: 600; }
+.log-item .log-message { font-size: 13px; margin: 4px 0; }
+.log-item .log-meta { font-size: 11px; color: var(--text3); display: flex; gap: 12px; }
+.log-detail { margin-top: 8px; display: none; }
+.log-detail.open { display: block; }
+.log-detail pre {
+  background: var(--bg3); color: var(--text); padding: 12px;
+  border-radius: 6px; font-size: 11px; overflow-x: auto;
+  max-height: 400px; font-family: 'Cascadia Code', 'Consolas', monospace;
+  white-space: pre-wrap; word-break: break-all;
+}
+
+/* ─── Diff Viewer ─── */
+.diff-viewer {
+  background: var(--bg3); border-radius: var(--radius); padding: 12px;
+  max-height: 500px; overflow: auto; font-family: 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-all;
+}
+.diff-add { color: var(--green); }
+.diff-del { color: var(--red); }
+.diff-hdr { color: var(--accent); font-weight: 600; }
+
+/* ─── Modal ─── */
+.modal-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.5); display: none; align-items: center;
+  justify-content: center; z-index: 1000;
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--card); border-radius: 12px; padding: 24px;
+  max-width: 700px; width: 90%; max-height: 80vh; overflow-y: auto;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+}
+.modal h3 { margin-bottom: 16px; font-size: 16px; }
+.modal input, .modal textarea, .modal select {
+  width: 100%; padding: 8px 12px; border: 1px solid var(--border);
+  border-radius: 6px; font-size: 13px; background: var(--bg);
+  color: var(--text); margin-bottom: 10px; font-family: var(--font);
+}
+.modal input:focus, .modal textarea:focus, .modal select:focus { outline: none; border-color: var(--accent); }
+.modal textarea { min-height: 100px; resize: vertical; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.modal-actions button {
+  padding: 8px 20px; border-radius: 6px; cursor: pointer;
+  font-size: 13px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text);
+}
+.modal-actions button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.modal-actions button.danger { background: var(--red); color: #fff; border-color: var(--red); }
+
+/* ─── Branch List ─── */
+.branch-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.branch-chip {
+  padding: 4px 12px; border: 1px solid var(--border); border-radius: 16px;
+  font-size: 12px; cursor: pointer; transition: all 0.15s;
+  background: var(--bg); display: flex; align-items: center; gap: 6px;
+}
+.branch-chip:hover { border-color: var(--accent); }
+.branch-chip.current { background: var(--accent); color: #fff; border-color: var(--accent); }
+.branch-chip .chip-del { font-size: 14px; opacity: 0.5; cursor: pointer; }
+.branch-chip .chip-del:hover { opacity: 1; color: var(--red); }
+
+/* ─── Remote List ─── */
+.remote-item {
+  display: flex; align-items: center; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  margin-bottom: 6px; background: var(--card); gap: 10px;
+}
+.remote-item .remote-name { font-weight: 600; font-size: 13px; }
+.remote-item .remote-url { flex: 1; font-size: 12px; color: var(--text3); font-family: monospace; }
+
+/* ─── Table Style ─── */
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data-table th {
+  text-align: left; padding: 8px 12px; border-bottom: 2px solid var(--border);
+  color: var(--text2); font-weight: 600; font-size: 12px;
+}
+.data-table td {
+  padding: 8px 12px; border-bottom: 1px solid var(--border);
+}
+.data-table tr:hover td { background: var(--bg3); }
+
+/* ─── Toast ─── */
+.toast {
+  position: fixed; top: 20px; right: 20px; padding: 12px 20px;
+  border-radius: 8px; color: #fff; font-size: 13px; z-index: 2000;
+  opacity: 0; transform: translateY(-10px); transition: all 0.3s;
+  max-width: 400px; box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.success { background: var(--green); }
+.toast.error { background: var(--red); }
+.toast.info { background: var(--accent); }
+
+/* ─── Responsive ─── */
+@media (max-width: 768px) {
+  .sidebar { width: 200px; min-width: 200px; }
+  .status-cards { flex-direction: column; }
+}
+</style>
+</head>
+<body data-theme="light">
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-header">
+    <h2>🔧 Git Dashboard</h2>
+    <div class="sidebar-actions">
+      <button onclick="showAddRepo()" title="添加仓库">＋</button>
+      <button onclick="showScanDialog()" title="扫描目录">🔍</button>
+      <button onclick="refreshRepos()" title="刷新">↻</button>
+    </div>
+  </div>
+  <div class="repo-list" id="repoList">
+    <div class="empty-state" style="height:200px">
+      <div class="icon">📁</div>
+      <p>暂无仓库<br>点击 ＋ 添加</p>
+    </div>
+  </div>
+  <div class="sidebar-footer">
+    <button onclick="batchFetch()">📥 批量 Fetch</button>
+    <button onclick="toggleTheme()" id="themeBtn" title="切换主题">🌙</button>
+  </div>
+</aside>
+
+<!-- Main -->
+<main class="main">
+  <div class="toolbar" id="toolbar">
+    <div class="toolbar-left">
+      <span class="repo-title" id="repoTitle">选择仓库</span>
+      <span class="repo-branch" id="repoBranch" style="display:none"></span>
+    </div>
+    <div class="toolbar-right" id="toolbarActions">
+      <button onclick="fetchRepo()">📥 Fetch</button>
+      <button onclick="pullRepo()">⬇ Pull</button>
+      <button class="primary" onclick="pushRepo()">⬆ Push</button>
+    </div>
+  </div>
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-tab="status" onclick="switchTab('status')">📋 文件状态</div>
+    <div class="tab" data-tab="log" onclick="switchTab('log')">📜 提交历史</div>
+    <div class="tab" data-tab="branches" onclick="switchTab('branches')">🌿 分支</div>
+    <div class="tab" data-tab="remotes" onclick="switchTab('remotes')">☁️ 远程</div>
+    <div class="tab" data-tab="tags" onclick="switchTab('tags')">🏷️ 标签</div>
+    <div class="tab" data-tab="stash" onclick="switchTab('stash')">📦 储藏</div>
+    <div class="tab" data-tab="advanced" onclick="switchTab('advanced')">⚡ 高级</div>
+    <div class="tab" data-tab="settings" onclick="switchTab('settings')">⚙️ 设置</div>
+  </div>
+  <div class="content" id="content">
+    <div class="empty-state">
+      <div class="icon">👈</div>
+      <p>选择左侧仓库开始操作</p>
+    </div>
+  </div>
+</main>
+
+<!-- Modal Container -->
+<div class="modal-overlay" id="modalOverlay" onclick="event.target===this && closeModal()">
+  <div class="modal" id="modalContent"></div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── State ───
+const API = '';
+let repos = [];
+let activeRepoId = null;
+let activeTab = 'status';
+let selectedFiles = [];
+
+// ─── Init ───
+(async function init() {
+  const saved = localStorage.getItem('git-dashboard-theme');
+  if (saved === 'dark') document.body.dataset.theme = 'dark';
+  updateThemeBtn();
+  await refreshRepos();
+})();
+
+// ─── Theme ───
+function toggleTheme() {
+  const cur = document.body.dataset.theme;
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.body.dataset.theme = next;
+  localStorage.setItem('git-dashboard-theme', next);
+  updateThemeBtn();
+}
+function updateThemeBtn() {
+  const btn = document.getElementById('themeBtn');
+  btn.textContent = document.body.dataset.theme === 'dark' ? '☀️' : '🌙';
+}
+
+// ─── Toast ───
+function toast(msg, type='info') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = `toast ${type} show`;
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ─── API Helpers ───
+async function api(url, opts={}) {
+  const res = await fetch(API + url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error || res.statusText);
+  }
+  return res.json();
+}
+
+// ─── Repos ───
+async function refreshRepos() {
+  try {
+    repos = await api('/api/repos');
+    renderRepoList();
+    if (activeRepoId) {
+      const r = repos.find(r => r.id === activeRepoId);
+      if (r) await selectRepo(activeRepoId, false);
+      else { activeRepoId = null; renderContent(); }
+    }
+  } catch (e) { toast('刷新仓库列表失败: ' + e.message, 'error'); }
+}
+
+function renderRepoList() {
+  const list = document.getElementById('repoList');
+  if (repos.length === 0) {
+    list.innerHTML = '<div class="empty-state" style="height:200px"><div class="icon">📁</div><p>暂无仓库<br>点击 ＋ 添加</p></div>';
+    return;
+  }
+  list.innerHTML = repos.map(r => {
+    const errors = r.error ? ' <span style="color:var(--red);font-size:10px">⚠</span>' : '';
+    const dirty = (r.modified + r.added + r.deleted + r.staged) > 0;
+    const ahead = r.ahead > 0;
+    let badges = '';
+    if (dirty) badges += `<span class="repo-badge dirty">${r.modified + r.added + r.deleted + r.staged}</span>`;
+    if (ahead) badges += `<span class="repo-badge ahead">↑${r.ahead}</span>`;
+    const activeClass = activeRepoId === r.id ? ' active' : '';
+    return `<div class="repo-item${activeClass}" onclick="selectRepo('${r.id}')" title="${r.path}">
+      <span class="repo-icon">📁</span>
+      <div class="repo-info">
+        <div class="repo-name">${esc(r.name)}${errors}</div>
+        <div class="repo-meta">${r.branch || '-'} ${badges}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function selectRepo(id, refresh=true) {
+  activeRepoId = id;
+  const repo = repos.find(r => r.id === id);
+  if (!repo) return;
+  if (refresh) await refreshRepos();
+  renderRepoList();
+  document.getElementById('repoTitle').textContent = repo.name;
+  const branchEl = document.getElementById('repoBranch');
+  branchEl.style.display = 'inline-block';
+  branchEl.textContent = '🌿 ' + (repo.branch || '...');
+  switchTab(activeTab);
+}
+
+function showAddRepo() {
+  document.getElementById('modalContent').innerHTML = `
+    <h3>添加 Git 仓库</h3>
+    <input type="text" id="repoDir" placeholder="输入仓库目录路径，如 C:\\Projects\\my-app">
+    <div class="modal-actions">
+      <button onclick="closeModal()">取消</button>
+      <button class="primary" onclick="addRepo()">添加</button>
+    </div>
+  `;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+async function addRepo() {
+  try {
+    const dir = document.getElementById('repoDir').value.trim();
+    if (!dir) return toast('请输入目录路径', 'error');
+    await api('/api/repos', { method: 'POST', body: { dir } });
+    closeModal();
+    await refreshRepos();
+    toast('仓库已添加', 'success');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+function showScanDialog() {
+  const modal = document.getElementById('modalContent');
+  modal.innerHTML = `
+    <h3>扫描目录</h3>
+    <p style="color:var(--text3);margin-bottom:10px;font-size:13px">自动发现目录下所有 Git 仓库</p>
+    <input type="text" id="scanDir" placeholder="输入要扫描的目录路径">
+    <div class="modal-actions">
+      <button onclick="closeModal()">取消</button>
+      <button class="primary" onclick="scanRepos()">开始扫描</button>
+    </div>
+  `;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+async function scanRepos() {
+  try {
+    const dir = document.getElementById('scanDir').value.trim();
+    if (!dir) return toast('请输入目录路径', 'error');
+    const result = await api('/api/repos/scan', { method: 'POST', body: { dir } });
+    closeModal();
+    await refreshRepos();
+    toast(`扫描完成：发现 ${result.total} 个仓库，新增 ${result.added.length} 个`, 'success');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function removeRepo() {
+  if (!activeRepoId) return;
+  const repo = repos.find(r => r.id === activeRepoId);
+  if (!confirm(`确定要从列表中移除 "${repo.name}" 吗？\n（不会删除本地文件）`)) return;
+  try {
+    await api(`/api/repos/${activeRepoId}`, { method: 'DELETE' });
+    activeRepoId = null;
+    await refreshRepos();
+    document.getElementById('repoTitle').textContent = '选择仓库';
+    document.getElementById('repoBranch').style.display = 'none';
+    renderContent();
+    toast('仓库已移除', 'success');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ─── Tabs ───
+function switchTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelector(`[data-tab="${tab}"]`).classList.add('active');
+  renderContent();
+}
+
+// ─── Render Content ───
+async function renderContent() {
+  const el = document.getElementById('content');
+  if (!activeRepoId) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">👈</div><p>选择左侧仓库开始操作</p></div>';
+    return;
+  }
+  try {
+    switch (activeTab) {
+      case 'status': el.innerHTML = await renderStatus(); break;
+      case 'log': el.innerHTML = await renderLog(); break;
+      case 'branches': el.innerHTML = await renderBranches(); break;
+      case 'remotes': el.innerHTML = await renderRemotes(); break;
+      case 'tags': el.innerHTML = await renderTags(); break;
+      case 'stash': el.innerHTML = await renderStash(); break;
+      case 'advanced': el.innerHTML = await renderAdvanced(); break;
+      case 'settings': el.innerHTML = await renderSettings(); break;
+    }
+  } catch (e) {
+    el.innerHTML = `<div class="empty-state"><p style="color:var(--red)">加载失败: ${esc(e.message)}</p></div>`;
+  }
+}
+
+// ─── Status Tab ───
+async function renderStatus() {
+  const data = await api(`/api/repos/${activeRepoId}/status`);
+  selectedFiles = [];
+  let html = '';
+  // status cards
+  const staged = data.staged.length;
+  const modified = data.modified.length;
+  const untracked = data.not_added.length;
+  const deleted = data.deleted.length;
+  const total = staged + modified + untracked + deleted;
+  html += `<div class="status-cards">
+    <div class="status-card green"><div class="num">${staged}</div><div class="label">暂存区</div></div>
+    <div class="status-card yellow"><div class="num">${modified}</div><div class="label">已修改</div></div>
+    <div class="status-card gray"><div class="num">${untracked}</div><div class="label">未跟踪</div></div>
+    <div class="status-card red"><div class="num">${deleted}</div><div class="label">已删除</div></div>
+  </div>`;
+
+  if (total === 0 && data.isClean) {
+    html += '<div class="empty-state"><div class="icon">✅</div><p>工作区干净，没有待提交的变更</p></div>';
+    if (data.lastCommit) {
+      html += `<p style="text-align:center;color:var(--text3);font-size:12px">最后提交: ${data.lastCommit.shortHash || data.lastCommit.hash} - ${esc(data.lastCommit.message)}</p>`;
+    }
+    return html;
+  }
+
+  // commit box
+  if (staged > 0) {
+    html += `<div class="commit-box">
+      <input type="text" id="commitMsg" placeholder="输入提交信息（Commit Message）">
+      <button onclick="doCommit()">提交暂存区</button>
+    </div>`;
+  }
+
+  // bulk actions
+  html += `<div class="bulk-actions">
+    <button onclick="stageSelected()">暂存选中</button>
+    <button onclick="unstageSelected()">取消暂存</button>
+    <button class="danger" onclick="discardSelected()">撤销选中</button>
+    <span style="font-size:11px;color:var(--text3);margin-left:8px">已选: <b id="selectCount">0</b></span>
+  </div>`;
+
+  // Staged files
+  if (staged > 0) {
+    html += `<div class="section">
+      <div class="section-title"><span class="badge staged">暂存</span> 暂存区文件 (${staged})</div>
+      <ul class="file-list">${data.staged.map(f => fileRow(f, 'staged', data.modified.includes(f))).join('')}</ul>
+    </div>`;
+  }
+
+  // Modified files
+  if (modified > 0) {
+    html += `<div class="section">
+      <div class="section-title"><span class="badge modified">修改</span> 工作区改动 (${modified})</div>
+      <ul class="file-list">${data.modified.map(f => fileRow(f, 'modified', data.staged.includes(f))).join('')}</ul>
+    </div>`;
+  }
+
+  // Untracked
+  if (untracked > 0) {
+    html += `<div class="section">
+      <div class="section-title"><span class="badge untracked">新增</span> 未跟踪文件 (${untracked})</div>
+      <ul class="file-list">${data.not_added.map(f => fileRow(f, 'untracked', false)).join('')}</ul>
+    </div>`;
+  }
+
+  // Deleted
+  if (deleted > 0) {
+    html += `<div class="section">
+      <div class="section-title"><span class="badge deleted">删除</span> 已删除文件 (${deleted})</div>
+      <ul class="file-list">${data.deleted.map(f => fileRow(f, 'deleted', data.staged.includes(f))).join('')}</ul>
+    </div>`;
+  }
+
+  return html;
+}
+
+function fileRow(file, type, isStaged) {
+  const icons = { staged: '✅', modified: '✏️', untracked: '➕', deleted: '🗑️' };
+  const icon = icons[type] || '📄';
+  let actions = '';
+  if (type === 'staged') {
+    actions = `<button onclick="event.stopPropagation();unstageFile('${escAttr(file)}')">取消</button>`;
+  } else if (type === 'modified') {
+    actions = `<button onclick="event.stopPropagation();stageFile('${escAttr(file)}')">暂存</button><button onclick="event.stopPropagation();discardFile('${escAttr(file)}')" style="color:var(--red)">撤销</button>`;
+  } else if (type === 'untracked') {
+    actions = `<button onclick="event.stopPropagation();stageFile('${escAttr(file)}')">暂存</button>`;
+  } else if (type === 'deleted' && isStaged) {
+    actions = `<button onclick="event.stopPropagation();unstageFile('${escAttr(file)}')">取消暂存</button>`;
+  } else if (type === 'deleted') {
+    actions = `<button onclick="event.stopPropagation();stageFile('${escAttr(file)}')">暂存删除</button>`;
+  }
+  return `<li class="file-item" onclick="toggleFile('${escAttr(file)}')">
+    <input type="checkbox" onchange="toggleFileCheck(this, '${escAttr(file)}')" ${selectedFiles.includes(file) ? 'checked' : ''} onclick="event.stopPropagation()">
+    <span class="file-name">${icon} ${esc(file)}</span>
+    <div class="file-actions">${actions} <button onclick="event.stopPropagation();showFileDiff('${escAttr(file)}',${type==='staged'})">diff</button></div>
+  </li>`;
+}
+
+function toggleFile(file) {
+  const idx = selectedFiles.indexOf(file);
+  if (idx >= 0) selectedFiles.splice(idx, 1);
+  else selectedFiles.push(file);
+  updateSelectCount();
+  renderContent(); // keep checkbox state
+}
+
+function toggleFileCheck(cb, file) {
+  if (cb.checked) { if (!selectedFiles.includes(file)) selectedFiles.push(file); }
+  else { selectedFiles = selectedFiles.filter(f => f !== file); }
+  updateSelectCount();
+}
+
+function updateSelectCount() {
+  const el = document.getElementById('selectCount');
+  if (el) el.textContent = selectedFiles.length;
+}
+
+async function stageFile(file) {
+  try { await api(`/api/repos/${activeRepoId}/stage`, { method:'POST', body:{files:[file]} }); await refreshRepos(); await renderContent(); } catch(e) { toast(e.message,'error'); }
+}
+async function stageSelected() {
+  if (selectedFiles.length === 0) return toast('请先选择文件', 'info');
+  try { await api(`/api/repos/${activeRepoId}/stage`, { method:'POST', body:{files:selectedFiles} }); selectedFiles=[]; await refreshRepos(); await renderContent(); } catch(e) { toast(e.message,'error'); }
+}
+async function unstageFile(file) {
+  try { await api(`/api/repos/${activeRepoId}/unstage`, { method:'POST', body:{files:[file]} }); await refreshRepos(); await renderContent(); } catch(e) { toast(e.message,'error'); }
+}
+async function unstageSelected() {
+  if (selectedFiles.length === 0) return toast('请先选择文件', 'info');
+  try { await api(`/api/repos/${activeRepoId}/unstage`, { method:'POST', body:{files:selectedFiles} }); selectedFiles=[]; await refreshRepos(); await renderContent(); } catch(e) { toast(e.message,'error'); }
+}
+async function discardFile(file) {
+  if (!confirm(`确定撤销 "${file}" 的修改吗？此操作不可恢复！`)) return;
+  try { await api(`/api/repos/${activeRepoId}/discard`, { method:'POST', body:{files:[file]} }); await refreshRepos(); await renderContent(); } catch(e) { toast(e.message,'error'); }
+}
+async function discardSelected() {
+  if (selectedFiles.length === 0) return toast('请先选择文件', 'info');
+  if (!confirm(`确定撤销 ${selectedFiles.length} 个文件的修改吗？此操作不可恢复！`)) return;
+  try { await api(`/api/repos/${activeRepoId}/discard`, { method:'POST', body:{files:selectedFiles} }); selectedFiles=[]; await refreshRepos(); await renderContent(); } catch(e) { toast(e.message,'error'); }
+}
+async function doCommit() {
+  const msg = document.getElementById('commitMsg')?.value.trim();
+  if (!msg) return toast('请输入提交信息', 'error');
+  try { await api(`/api/repos/${activeRepoId}/commit`, { method:'POST', body:{message:msg} }); await refreshRepos(); await renderContent(); toast('提交成功', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+async function showFileDiff(file, staged) {
+  const data = await api(`/api/repos/${activeRepoId}/diff?file=${encodeURIComponent(file)}&staged=${staged}`);
+  const diff = highlightDiff(data.diff);
+  document.getElementById('modalContent').innerHTML = `<h3>📄 Diff: ${esc(file)}</h3><div class="diff-viewer">${diff}</div><div class="modal-actions"><button onclick="closeModal()">关闭</button></div>`;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function highlightDiff(diff) {
+  if (!diff) return '(无差异)';
+  return esc(diff).split('\n').map(line => {
+    if (line.startsWith('+')) return `<span class="diff-add">${line}</span>`;
+    if (line.startsWith('-')) return `<span class="diff-del">${line}</span>`;
+    if (line.startsWith('@@')) return `<span class="diff-hdr">${line}</span>`;
+    if (line.startsWith('diff') || line.startsWith('index') || line.startsWith('---') || line.startsWith('+++')) return `<span class="diff-hdr">${line}</span>`;
+    return line;
+  }).join('\n');
+}
+
+// ─── Log Tab ───
+async function renderLog() {
+  const data = await api(`/api/repos/${activeRepoId}/log?maxCount=50`);
+  let html = `<div class="log-search">
+    <input type="text" id="logSearch" placeholder="搜索提交信息..." oninput="renderLogSearch()">
+    <input type="text" id="logAuthor" placeholder="作者..." oninput="renderLogSearch()" style="max-width:150px">
+  </div>
+  <div id="logContainer">`;
+  html += renderLogItems(data.commits);
+  html += `</div><p style="text-align:center;color:var(--text3);font-size:12px;margin-top:12px">共 ${data.total} 条提交</p>`;
+  return html;
+}
+function renderLogItems(commits) {
+  return commits.map(c => `
+    <div class="log-item" onclick="toggleLogDetail(this, '${c.hash}')">
+      <span class="log-hash">${c.shortHash}</span>
+      ${c.refs ? `<span style="color:var(--yellow);font-size:11px">${esc(c.refs)}</span>` : ''}
+      <div class="log-message">${esc(c.message)}</div>
+      <div class="log-meta"><span>${esc(c.author)}</span><span>${formatDate(c.date)}</span></div>
+      <div class="log-detail" id="logDetail-${c.hash}"><pre>加载中...</pre></div>
+    </div>
+  `).join('');
+}
+async function toggleLogDetail(el, hash) {
+  const detail = el.querySelector('.log-detail');
+  if (detail.classList.contains('open')) {
+    detail.classList.remove('open'); return;
+  }
+  detail.classList.add('open');
+  try {
+    const data = await api(`/api/repos/${activeRepoId}/commit/${hash}/diff`);
+    detail.innerHTML = `<pre>${highlightDiff(data.diff)}</pre>`;
+  } catch(e) { detail.innerHTML = `<pre>加载失败: ${esc(e.message)}</pre>`; }
+}
+async function renderLogSearch() {
+  const search = document.getElementById('logSearch')?.value || '';
+  const author = document.getElementById('logAuthor')?.value || '';
+  const qs = `maxCount=100&search=${encodeURIComponent(search)}&author=${encodeURIComponent(author)}`;
+  const data = await api(`/api/repos/${activeRepoId}/log?${qs}`);
+  document.getElementById('logContainer').innerHTML = renderLogItems(data.commits);
+}
+
+// ─── Branches Tab ───
+async function renderBranches() {
+  const data = await api(`/api/repos/${activeRepoId}/branches`);
+  // local branches
+  const localBranches = data.branches.filter(b => !b.isRemote);
+  const remoteBranches = data.branches.filter(b => b.isRemote);
+  let html = `<div style="display:flex;gap:8px;margin-bottom:12px">
+    <button onclick="showCreateBranch()">➕ 创建分支</button>
+    <button onclick="showMergeBranch()">🔀 合并分支</button>
+    <button onclick="showCompareBranches()">📊 分支对比</button>
+  </div>`;
+  html += `<div class="section">
+    <div class="section-title">💻 本地分支 (${localBranches.length})</div>
+    <div class="branch-list">${localBranches.map(b => `
+      <div class="branch-chip${b.isCurrent ? ' current' : ''}" onclick="${b.isCurrent ? '' : `checkoutBranch('${escAttr(b.name)}')`}">
+        ${b.name}${b.isCurrent ? ' ⬅' : ''}
+        ${!b.isCurrent ? `<span class="chip-del" onclick="event.stopPropagation();deleteBranch('${escAttr(b.name)}')">×</span>` : ''}
+      </div>
+    `).join('')}</div>
+  </div>`;
+  html += `<div class="section">
+    <div class="section-title">☁️ 远程分支 (${remoteBranches.length})</div>
+    <div class="branch-list">${remoteBranches.map(b => `
+      <div class="branch-chip" onclick="checkoutBranch('${escAttr(b.name)}')">${b.name}</div>
+    `).join('')}</div>
+  </div>`;
+  return html;
+}
+async function checkoutBranch(name) {
+  try {
+    await api(`/api/repos/${activeRepoId}/checkout`, { method:'POST', body:{branch:name} });
+    await refreshRepos();
+    await renderContent();
+    toast(`已切换到 ${name}`, 'success');
+  } catch(e) { toast(e.message, 'error'); }
+}
+function showCreateBranch() {
+  document.getElementById('modalContent').innerHTML = `
+    <h3>创建新分支</h3>
+    <input type="text" id="newBranchName" placeholder="分支名称">
+    <input type="text" id="newBranchFrom" placeholder="从哪个分支/提交创建（留空=当前）">
+    <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="createBranch()">创建</button></div>`;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+async function createBranch() {
+  const name = document.getElementById('newBranchName').value.trim();
+  const from = document.getElementById('newBranchFrom').value.trim();
+  if (!name) return toast('请输入分支名', 'error');
+  try {
+    await api(`/api/repos/${activeRepoId}/branches`, { method:'POST', body:{name, from: from||undefined} });
+    closeModal(); await renderContent(); toast(`分支 ${name} 已创建`, 'success');
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function deleteBranch(name) {
+  if (!confirm(`确定删除分支 "${name}" 吗？`)) return;
+  try {
+    await api(`/api/repos/${activeRepoId}/branches/${encodeURIComponent(name)}`, { method:'DELETE' });
+    await renderContent(); toast(`分支 ${name} 已删除`, 'success');
+  } catch(e) { toast(e.message, 'error'); }
+}
+function showMergeBranch() {
+  document.getElementById('modalContent').innerHTML = `
+    <h3>合并分支</h3>
+    <input type="text" id="mergeBranch" placeholder="要合并的源分支名">
+    <input type="text" id="mergeMsg" placeholder="合并提交信息（可选）">
+    <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="doMerge()">合并</button></div>`;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+async function doMerge() {
+  const branch = document.getElementById('mergeBranch').value.trim();
+  const message = document.getElementById('mergeMsg').value.trim();
+  if (!branch) return toast('请输入分支名', 'error');
+  try {
+    await api(`/api/repos/${activeRepoId}/merge`, { method:'POST', body:{branch, message} });
+    closeModal(); await refreshRepos(); await renderContent(); toast('合并成功', 'success');
+  } catch(e) { toast('合并冲突: ' + e.message, 'error'); }
+}
+function showCompareBranches() {
+  document.getElementById('modalContent').innerHTML = `
+    <h3>分支对比</h3>
+    <input type="text" id="cmpBase" placeholder="基准分支">
+    <input type="text" id="cmpTarget" placeholder="目标分支">
+    <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="doCompare()">对比</button></div>
+    <div id="cmpResult" style="margin-top:12px"></div>`;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+async function doCompare() {
+  const base = document.getElementById('cmpBase').value.trim();
+  const target = document.getElementById('cmpTarget').value.trim();
+  if (!base || !target) return toast('请填写两个分支', 'error');
+  try {
+    const data = await api(`/api/repos/${activeRepoId}/compare?base=${encodeURIComponent(base)}&target=${encodeURIComponent(target)}`);
+    document.getElementById('cmpResult').innerHTML = `
+      <p style="font-size:13px"><b>${data.commits.length}</b> 个提交差异</p>
+      <ol style="font-size:12px">${data.commits.map(c => `<li>${c.hash} ${esc(c.message)} - ${esc(c.author)}</li>`).join('')}</ol>
+      <div class="diff-viewer" style="max-height:300px">${highlightDiff(data.diff)}</div>`;
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ─── Remotes Tab ───
+async function renderRemotes() {
+  const remotes = await api(`/api/repos/${activeRepoId}/remotes`);
+  let html = `<button onclick="showAddRemote()" style="margin-bottom:12px">➕ 添加远程仓库</button>`;
+  if (remotes.length === 0) { html += '<p style="color:var(--text3)">暂无远程仓库</p>'; return html; }
+  html += remotes.map(r => `
+    <div class="remote-item">
+      <span class="remote-name">${esc(r.name)}</span>
+      <span class="remote-url">${esc(r.refs.fetch || '')}</span>
+      <button class="small" onclick="event.stopPropagation();deleteRemote('${escAttr(r.name)}')">删除</button>
+    </div>
+  `).join('');
+  return html;
+}
+function showAddRemote() {
+  document.getElementById('modalContent').innerHTML = `
+    <h3>添加远程仓库</h3>
+    <input type="text" id="remoteName" placeholder="名称（如 origin）">
+    <input type="text" id="remoteUrl" placeholder="URL">
+    <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="addRemote()">添加</button></div>`;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+async function addRemote() {
+  const name = document.getElementById('remoteName').value.trim();
+  const url = document.getElementById('remoteUrl').value.trim();
+  if (!name || !url) return toast('请填写完整', 'error');
+  try { await api(`/api/repos/${activeRepoId}/remotes`, { method:'POST', body:{name,url} }); closeModal(); await renderContent(); toast('远程已添加', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+async function deleteRemote(name) {
+  if (!confirm(`确定删除远程 "${name}" 吗？`)) return;
+  try { await api(`/api/repos/${activeRepoId}/remotes/${encodeURIComponent(name)}`, { method:'DELETE' }); await renderContent(); toast('远程已删除', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+async function fetchRepo() {
+  try { await api(`/api/repos/${activeRepoId}/fetch`, { method:'POST', body:{} }); await refreshRepos(); await renderContent(); toast('Fetch 完成', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+async function pullRepo() {
+  try { await api(`/api/repos/${activeRepoId}/pull`, { method:'POST', body:{} }); await refreshRepos(); await renderContent(); toast('Pull 完成', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+function pushRepo() {
+  document.getElementById('modalContent').innerHTML = `
+    <h3>推送</h3>
+    <input type="text" id="pushRemote" placeholder="远程名称（默认 origin）" value="origin">
+    <input type="text" id="pushBranch" placeholder="分支名（留空=当前分支）">
+    <label style="font-size:13px"><input type="checkbox" id="pushForce"> 强制推送</label>
+    <label style="font-size:13px"><input type="checkbox" id="pushTags"> 推送所有标签</label>
+    <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="doPush()">推送</button></div>`;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+async function doPush() {
+  const remote = document.getElementById('pushRemote').value.trim() || 'origin';
+  const branch = document.getElementById('pushBranch').value.trim() || undefined;
+  const force = document.getElementById('pushForce').checked;
+  const tags = document.getElementById('pushTags').checked;
+  try {
+    await api(`/api/repos/${activeRepoId}/push`, { method:'POST', body:{remote, branch, force, tags} });
+    closeModal(); await refreshRepos(); await renderContent(); toast('推送成功', 'success');
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ─── Tags Tab ───
+async function renderTags() {
+  const data = await api(`/api/repos/${activeRepoId}/tags`);
+  let html = `<button onclick="showCreateTag()" style="margin-bottom:12px">🏷️ 创建标签</button>`;
+  if (data.length === 0) { html += '<p style="color:var(--text3)">暂无标签</p>'; return html; }
+  html += `<div class="branch-list">${data.map(t => `
+    <div class="branch-chip">🏷️ ${esc(t.name)} <span class="chip-del" onclick="event.stopPropagation();deleteTag('${escAttr(t.name)}')">×</span></div>
+  `).join('')}</div>`;
+  return html;
+}
+function showCreateTag() {
+  document.getElementById('modalContent').innerHTML = `
+    <h3>创建标签</h3>
+    <input type="text" id="tagName" placeholder="标签名（如 v1.0.0）">
+    <input type="text" id="tagMessage" placeholder="附注信息（可选，留空创建轻量标签）">
+    <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="createTag()">创建</button></div>`;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+async function createTag() {
+  const name = document.getElementById('tagName').value.trim();
+  const message = document.getElementById('tagMessage').value.trim();
+  if (!name) return toast('请输入标签名', 'error');
+  try { await api(`/api/repos/${activeRepoId}/tags`, { method:'POST', body:{name, message: message||undefined} }); closeModal(); await renderContent(); toast('标签已创建', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+async function deleteTag(name) {
+  if (!confirm(`确定删除标签 "${name}" 吗？`)) return;
+  try { await api(`/api/repos/${activeRepoId}/tags/${encodeURIComponent(name)}`, { method:'DELETE' }); await renderContent(); toast('标签已删除', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+
+// ─── Stash Tab ───
+async function renderStash() {
+  const data = await api(`/api/repos/${activeRepoId}/stash`);
+  let html = `<div style="display:flex;gap:8px;margin-bottom:12px">
+    <button onclick="showCreateStash()">📦 储藏当前改动</button>
+  </div>`;
+  if (data.length === 0) { html += '<p style="color:var(--text3)">暂无储藏</p>'; return html; }
+  html += data.map(s => `
+    <div class="remote-item">
+      <div style="flex:1">
+        <div style="font-weight:600;font-size:13px">stash@{${s.index}}</div>
+        <div style="font-size:12px;color:var(--text3)">${esc(s.message || '(无描述)')}${s.branch ? ' on ' + s.branch : ''}</div>
+      </div>
+      <button class="small" onclick="applyStash(${s.index},false)">应用</button>
+      <button class="small" onclick="applyStash(${s.index},true)">弹出</button>
+      <button class="small danger" onclick="dropStash(${s.index})">删除</button>
+    </div>
+  `).join('');
+  return html;
+}
+function showCreateStash() {
+  document.getElementById('modalContent').innerHTML = `
+    <h3>储藏工作区</h3>
+    <input type="text" id="stashMsg" placeholder="储藏描述（可选）">
+    <label style="font-size:13px"><input type="checkbox" id="stashUntracked"> 包含未跟踪文件</label>
+    <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="createStash()">储藏</button></div>`;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+async function createStash() {
+  const message = document.getElementById('stashMsg').value.trim();
+  const includeUntracked = document.getElementById('stashUntracked').checked;
+  try { await api(`/api/repos/${activeRepoId}/stash`, { method:'POST', body:{message, includeUntracked} }); closeModal(); await refreshRepos(); await renderContent(); toast('已储藏', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+async function applyStash(index, pop) {
+  try { await api(`/api/repos/${activeRepoId}/stash/apply`, { method:'POST', body:{index, pop} }); await refreshRepos(); await renderContent(); toast(pop?'已弹出储藏':'已应用储藏', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+async function dropStash(index) {
+  if (!confirm(`确定删除 stash@{${index}} 吗？`)) return;
+  try { await api(`/api/repos/${activeRepoId}/stash/${index}`, { method:'DELETE' }); await renderContent(); toast('已删除', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+
+// ─── Advanced Tab ───
+async function renderAdvanced() {
+  const data = await api(`/api/repos/${activeRepoId}/log?maxCount=20`);
+  let html = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    <div class="section">
+      <div class="section-title">🎯 Cherry-pick</div>
+      <p style="font-size:12px;color:var(--text3);margin-bottom:8px">从下方提交列表中选择并填入 hash</p>
+      <div style="display:flex;gap:6px;margin-bottom:8px">
+        <input type="text" id="cherryCommits" placeholder="提交hash（多个用空格分隔）" style="flex:1">
+        <button onclick="doCherryPick()">执行</button>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-title">🔄 Rebase</div>
+      <div style="display:flex;gap:6px;margin-bottom:8px">
+        <input type="text" id="rebaseBranch" placeholder="目标分支" style="flex:1">
+        <button onclick="doRebase()">执行</button>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-title">⏪ Reset</div>
+      <div style="display:flex;gap:6px;margin-bottom:8px">
+        <input type="text" id="resetCommit" placeholder="目标提交hash" style="flex:1">
+        <select id="resetMode"><option value="mixed">--mixed（默认）</option><option value="soft">--soft</option><option value="hard">--hard（危险）</option></select>
+        <button class="danger" onclick="doReset()">执行</button>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-title">↩️ Revert</div>
+      <div style="display:flex;gap:6px;margin-bottom:8px">
+        <input type="text" id="revertCommit" placeholder="要回滚的提交hash" style="flex:1">
+        <button onclick="doRevert()">执行</button>
+      </div>
+    </div>
+  </div>
+  <div class="section" style="margin-top:16px">
+    <div class="section-title">📦 子模块</div>
+    <div id="submodules"></div>
+  </div>
+  <div class="section" style="margin-top:16px">
+    <div class="section-title">📜 最近提交（供 Cherry-pick/Reset 参考）</div>
+    <div style="font-size:11px">${data.commits.slice(0,10).map(c => `<span style="font-family:monospace;color:var(--accent);margin-right:12px" title="${esc(c.message)}">${c.shortHash}</span>`).join('')}</div>
+  </div>`;
+  // load submodules
+  try {
+    const sm = await api(`/api/repos/${activeRepoId}/submodules`);
+    setTimeout(() => {
+      const el = document.getElementById('submodules');
+      if (el) el.innerHTML = sm.length === 0 ? '<p style="color:var(--text3);font-size:12px">无子模块</p>' : sm.map(s => `<div style="font-size:12px;margin-bottom:4px">📁 ${esc(s.path||s.raw||'')} ${s.commit||''} ${s.branch||''}</div>`).join('');
+    }, 100);
+  } catch(e) {}
+  return html;
+}
+async function doCherryPick() {
+  const hash = document.getElementById('cherryCommits').value.trim();
+  if (!hash) return toast('请输入提交hash', 'error');
+  const commits = hash.split(/\s+/).filter(Boolean);
+  if (!confirm(`确定 Cherry-pick ${commits.join(', ')} 吗？`)) return;
+  try { await api(`/api/repos/${activeRepoId}/cherry-pick`, { method:'POST', body:{commits} }); await refreshRepos(); await renderContent(); toast('Cherry-pick 成功', 'success'); } catch(e) { toast(e.message, 'error'); }
+}
+async function doRebase() {
+  const branch = document.getElementById('rebaseBranch').value.trim();
+  if (!branch) return toast('请输入目标分支', 'error');
+  try { await api(`/api/repos/${activeRepoId}/rebase`, { method:'POST', body:{branch} }); await refreshRepos(); await renderContent(); toast('Rebase 成功', 'success'); } catch(e) { toast('Rebase 冲突: ' + e.message, 'error'); }
+}
+async function doReset() {
+  const commit = document.getElementById('resetCommit').value.trim();
+  const mode = document.getElementById('resetMode').value;
+  if (!commit) return toast('请输入目标提交', 'error');
+  if (mode === 'hard' && !confirm(`⚠️ 硬重置（--hard）将丢弃所有工作区改动，确定执行吗？`)) return;
+  try { await api(`/api/repos/${activeRepoId}/reset`, { method:'POST', body:{commit, mode} }); await refreshRepos(); await renderContent(); toast('Reset 成功', 'success'); } catch(e) { toast(e.message, 'error'); }
+}
+async function doRevert() {
+  const commit = document.getElementById('revertCommit').value.trim();
+  if (!commit) return toast('请输入要回滚的提交', 'error');
+  try { await api(`/api/repos/${activeRepoId}/revert`, { method:'POST', body:{commit} }); await refreshRepos(); await renderContent(); toast('Revert 成功', 'success'); } catch(e) { toast('Revert 冲突: ' + e.message, 'error'); }
+}
+
+// ─── Settings Tab ───
+async function renderSettings() {
+  try {
+    const cfg = await api(`/api/repos/${activeRepoId}/config`);
+    const gi = await api(`/api/repos/${activeRepoId}/gitignore`);
+    let html = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div class="section">
+        <div class="section-title">📋 仓库配置 (.git/config)</div>
+        <table class="data-table">
+          <tr><th>键</th><th>值</th></tr>
+          ${Object.entries(cfg.local).map(([k,v]) => `<tr><td style="font-family:monospace;font-size:12px">${esc(k)}</td><td style="font-size:12px">${esc(String(v))}</td></tr>`).join('')}
+        </table>
+        <div style="display:flex;gap:6px;margin-top:8px">
+          <input type="text" id="cfgKey" placeholder="键 (如 user.name)" style="flex:1">
+          <input type="text" id="cfgVal" placeholder="值" style="flex:1">
+          <select id="cfgScope"><option value="local">仓库</option><option value="global">全局</option></select>
+          <button onclick="setConfig()">设置</button>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">🌐 全局配置</div>
+        <table class="data-table">
+          <tr><th>键</th><th>值</th></tr>
+          ${Object.entries(cfg.global).filter(([k]) => k === 'user.name' || k === 'user.email' || k === 'init.defaultBranch').map(([k,v]) => `<tr><td style="font-family:monospace;font-size:12px">${esc(k)}</td><td style="font-size:12px">${esc(String(v))}</td></tr>`).join('')}
+        </table>
+      </div>
+      <div class="section" style="grid-column:1/-1">
+        <div class="section-title">📝 .gitignore</div>
+        <textarea id="gitignoreContent" style="width:100%;min-height:150px;font-family:monospace;font-size:12px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:10px">${esc(gi.content)}</textarea>
+        <div style="margin-top:8px"><button onclick="saveGitignore()">💾 保存 .gitignore</button></div>
+      </div>
+      <div class="section" style="grid-column:1/-1">
+        <div class="section-title">🗑️ 危险操作</div>
+        <button class="danger" onclick="removeRepo()" style="margin-top:8px">从列表中移除此仓库</button>
+        <span style="font-size:11px;color:var(--text3);margin-left:8px">（不会删除本地文件）</span>
+      </div>
+    </div>`;
+    return html;
+  } catch(e) { return `<p style="color:var(--red)">加载设置失败: ${esc(e.message)}</p>`; }
+}
+async function setConfig() {
+  const key = document.getElementById('cfgKey').value.trim();
+  const value = document.getElementById('cfgVal').value.trim();
+  const scope = document.getElementById('cfgScope').value;
+  if (!key || !value) return toast('请填写键和值', 'error');
+  try { await api(`/api/repos/${activeRepoId}/config`, { method:'PUT', body:{key, value, scope} }); await renderContent(); toast('配置已更新', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+async function saveGitignore() {
+  const content = document.getElementById('gitignoreContent').value;
+  try { await api(`/api/repos/${activeRepoId}/gitignore`, { method:'PUT', body:{content} }); toast('.gitignore 已保存', 'success'); } catch(e) { toast(e.message,'error'); }
+}
+
+// ─── Batch Operations ───
+async function batchFetch() {
+  try {
+    const ids = repos.map(r => r.id);
+    if (ids.length === 0) return toast('没有仓库', 'info');
+    toast('正在批量 Fetch...', 'info');
+    const results = await api('/api/repos/batch-fetch', { method:'POST', body:{ids} });
+    const ok = results.filter(r => r.ok).length;
+    const fail = results.filter(r => !r.ok).length;
+    await refreshRepos();
+    toast(`批量 Fetch 完成: ${ok} 成功, ${fail} 失败`, fail > 0 ? 'error' : 'success');
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ─── Modal ───
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+
+// ─── Helpers ───
+function esc(s) { if (!s) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escAttr(s) { return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'\\"'); }
+function formatDate(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  const now = new Date();
+  const diff = now - dt;
+  if (diff < 60000) return '刚刚';
+  if (diff < 3600000) return Math.floor(diff/60000) + ' 分钟前';
+  if (diff < 86400000) return Math.floor(diff/3600000) + ' 小时前';
+  return dt.toLocaleDateString('zh-CN') + ' ' + dt.toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'});
+}
+</script>
+</body>
+</html>
