@@ -334,7 +334,7 @@ app.get('/api/repos/:id/log', async (req, res) => {
     const git = simpleGit(repoPath);
     const opts = { maxCount: parseInt(maxCount) };
     if (file) opts.file = file;
-    const log = await git.log(opts);
+    const log = await git.log(opts).catch(() => ({ all: [] }));
     let entries = log.all;
     if (search) {
       const q = search.toLowerCase();
