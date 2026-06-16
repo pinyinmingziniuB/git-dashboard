@@ -180,6 +180,7 @@ body {
 }
 .bulk-actions button:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
 .bulk-actions button.danger:hover { background: var(--red); border-color: var(--red); }
+.bulk-actions .separator { width: 1px; background: var(--border); margin: 2px 4px; align-self: stretch; }
 
 /* ─── Commit input ─── */
 .commit-box { display: flex; gap: 8px; margin-bottom: 16px; align-items: center; }
@@ -647,6 +648,10 @@ async function renderStatus() {
 
   // bulk actions
   html += `<div class="bulk-actions">
+    <button onclick="selectAll()" title="全选所有文件">全选</button>
+    <button onclick="invertSelection()" title="反向选择">反选</button>
+    <button onclick="clearSelection()" title="取消全选">取消</button>
+    <span class="separator"></span>
     <button onclick="stageSelected()">暂存选中</button>
     <button onclick="unstageSelected()">取消暂存</button>
     <button class="danger" onclick="discardSelected()">撤销选中</button>
@@ -685,6 +690,7 @@ async function renderStatus() {
     </div>`;
   }
 
+  _allFiles = [...data.staged, ...data.modified, ...data.not_added, ...data.deleted];
   return html;
 }
 
@@ -727,6 +733,14 @@ function toggleFileCheck(cb, file) {
 function updateSelectCount() {
   const el = document.getElementById('selectCount');
   if (el) el.textContent = selectedFiles.length;
+}
+let _allFiles = [];
+function selectAll() { selectedFiles = [..._allFiles]; updateSelectCount(); renderContent(); }
+function clearSelection() { selectedFiles = []; updateSelectCount(); renderContent(); }
+function invertSelection() {
+  const set = new Set(selectedFiles);
+  selectedFiles = _allFiles.filter(f => !set.has(f));
+  updateSelectCount(); renderContent();
 }
 
 async function stageFile(file) {
