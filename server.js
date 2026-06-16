@@ -242,6 +242,31 @@ app.get('/api/repos/:id/status', async (req, res) => {
   }
 });
 
+// ─── 批量分片工具（防止命令行参数过长 ENAMETOOLONG）───
+const MAX_ARG_LEN = 7000; // Windows cmd.exe 上限 8191，留安全余量
+async function batchFiles(files, fn) {
+  const chunks = [];
+  let cur = [];
+  let curLen = 0;
+  for (const f of files) {
+    const need = f.length + 1; // +1 是空格或空字符串开头
+    if (cur.length > 0 && curLen + need > MAX_ARG_LEN) {
+      chunks.push(cur);
+      cur = [f];
+      curLen = f.length;
+    } else {
+      cur.push(f);
+      curLen += need;
+    }
+  }
+  if (cur.length > 0) chunks.push(cur);
+  for (let i = 0; i < chunks.length; i++) {
+    await fn(chunks[i]);
+    console.log(`  batch ${i + 1}/${chunks.length}: ${chunks[i].length} files`);
+  }
+  return chunks.length;
+}
+
 // ─── API: 文件操作 ───
 
 // 暂存文件
@@ -252,9 +277,9 @@ app.post('/api/repos/:id/stage', async (req, res) => {
     const { files } = req.body;
     if (!files || files.length === 0) return res.status(400).json({ error: '请指定文件' });
     const git = simpleGit(repoPath);
-    await git.add(files);
-    appendLog({ repo: path.basename(repoPath), action: 'stage', message: `暂存 ${files.length} 个文件` });
-    res.json({ ok: true });
+    const batches = await batchFiles(files, chunk => git.add(chunk));
+    appendLog({ repo: path.basename(repoPath), action: 'stage', message: `暂存 ${files.length} 个文件${batches > 1 ? ` (分 ${batches} 批)` : ''}` });
+    res.json({ ok: true, batches });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -268,10 +293,15 @@ app.post('/api/repos/:id/unstage', async (req, res) => {
     const { files } = req.body;
     const git = simpleGit(repoPath);
     if (files && files.length > 0) {
-      await git.reset(['HEAD', '--', ...files]);
+      const batches = await batchFiles(files, chunk => git.reset(['HEAD', '--', ...chunk]));
+      appendLog({ repo: path.basename(repoPath), action: 'unstage', message: `取消暂存 ${files.length} 个文件${batches > 1 ? ` (分 ${batches} 批)` : ''}` });
+      res.json({ ok: true, batches });
+    } else {
+      // 全部取消暂存
+      await git.reset(['HEAD']);
+      appendLog({ repo: path.basename(repoPath), action: 'unstage', message: '取消全部暂存' });
+      res.json({ ok: true });
     }
-    appendLog({ repo: path.basename(repoPath), action: 'unstage', message: `取消暂存 ${files ? files.length : 0} 个文件` });
-    res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -285,9 +315,9 @@ app.post('/api/repos/:id/discard', async (req, res) => {
     const { files } = req.body;
     if (!files || files.length === 0) return res.status(400).json({ error: '请指定文件' });
     const git = simpleGit(repoPath);
-    await git.checkout(files);
-    appendLog({ repo: path.basename(repoPath), action: 'discard', message: `撤销 ${files.length} 个文件的修改` });
-    res.json({ ok: true });
+    const batches = await batchFiles(files, chunk => git.checkout(chunk));
+    appendLog({ repo: path.basename(repoPath), action: 'discard', message: `撤销 ${files.length} 个文件的修改${batches > 1 ? ` (分 ${batches} 批)` : ''}` });
+    res.json({ ok: true, batches });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
