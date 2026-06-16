@@ -690,7 +690,7 @@ async function renderStatus() {
     </div>`;
   }
 
-  _allFiles = [...data.staged, ...data.modified, ...data.not_added, ...data.deleted];
+  _allFiles = [...data.modified, ...data.not_added, ...data.deleted];
   return html;
 }
 
