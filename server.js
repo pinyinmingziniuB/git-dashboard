@@ -85,11 +85,11 @@ app.get('/api/repos', async (req, res) => {
           continue;
         }
         const status = await git.status();
-        const branch = await git.revparse(['--abbrev-ref', 'HEAD']);
+        const branch = await git.revparse(['--abbrev-ref', 'HEAD']).catch(() => '');
         const log = await git.log({ maxCount: 1 }).catch(() => ({ latest: null }));
         result.push({
           ...repo,
-          branch: branch.trim(),
+          branch: branch.trim() || '尚未提交',
           modified: status.modified.length,
           added: status.created.length + status.not_added.length,
           deleted: status.deleted.length,
@@ -208,10 +208,10 @@ app.get('/api/repos/:id/status', async (req, res) => {
     if (!repoPath) return res.status(404).json({ error: '仓库不存在' });
     const git = simpleGit(repoPath);
     const status = await git.status();
-    const branch = await git.revparse(['--abbrev-ref', 'HEAD']);
+    const branch = await git.revparse(['--abbrev-ref', 'HEAD']).catch(() => '');
     const log = await git.log({ maxCount: 1 }).catch(() => ({ latest: null }));
     res.json({
-      branch: branch.trim(),
+      branch: branch.trim() || '尚未提交',
       current: status.current,
       tracking: status.tracking,
       ahead: status.ahead || 0,
