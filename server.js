@@ -114,14 +114,29 @@ app.get('/api/repos', async (req, res) => {
 });
 
 // 添加仓库
-app.post('/api/repos', (req, res) => {
+app.post('/api/repos', async (req, res) => {
   try {
-    const { dir } = req.body;
+    const { dir, init } = req.body;
     if (!dir) return res.status(400).json({ error: '请提供目录路径' });
     const normalized = path.resolve(dir);
     if (!fs.existsSync(normalized)) return res.status(400).json({ error: '目录不存在' });
     const gitDir = path.join(normalized, '.git');
-    if (!fs.existsSync(gitDir)) return res.status(400).json({ error: '该目录不是 git 仓库' });
+    const isGitRepo = fs.existsSync(gitDir);
+
+    // 不是 git 仓库时: 没传 init 则返回询问提示；传了 init=true 则自动初始化
+    if (!isGitRepo) {
+      if (init !== true) {
+        return res.json({ notGit: true, path: normalized, message: '该目录不是 git 仓库，是否初始化为 git 仓库？' });
+      }
+      // 执行 git init
+      try {
+        const git = simpleGit(normalized);
+        await git.init();
+        appendLog({ repo: path.basename(normalized), action: 'init', message: '初始化 git 仓库' });
+      } catch (initErr) {
+        return res.status(400).json({ error: '初始化 git 仓库失败: ' + initErr.message });
+      }
+    }
 
     const repos = loadRepos();
     if (repos.find(r => r.path === normalized)) {
@@ -913,6 +928,73 @@ app.post('/api/repos/batch-pull', async (req, res) => {
     res.status(500).json({ error: e.message });
   }
 });
+
+// ─── API: 在资源管理器中打开 ───
+
+app.post('/api/repos/:id/open-in-explorer', (req, res) => {
+  try {
+    const repoPath = getRepoPath(req.params.id);
+    if (!repoPath) return res.status(404).json({ error: '仓库不存在' });
+    if (!fs.existsSync(repoPath)) return res.status(400).json({ error: '目录不存在' });
+    // Windows: use explorer, macOS: open, Linux: xdg-open
+    const cmd = process.platform === 'win32' ? `explorer "${repoPath}"` :
+                process.platform === 'darwin' ? `open "${repoPath}"` :
+                `xdg-open "${repoPath}"`;
+    require('child_process').exec(cmd, (err) => {
+      if (err) console.error('打开目录失败:', err.message);
+    });
+    res.json({ ok: true, path: repoPath });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ─── API: 在 Git 网站中打开 ───
+
+app.get('/api/repos/:id/remote-url', async (req, res) => {
+  try {
+    const repoPath = getRepoPath(req.params.id);
+    if (!repoPath) return res.status(404).json({ error: '仓库不存在' });
+    const git = simpleGit(repoPath);
+    const remotes = await git.getRemotes(true);
+    // 优先 origin，其次第一个 remote
+    const origin = remotes.find(r => r.name === 'origin');
+    const remote = origin || remotes[0];
+    if (!remote) return res.json({ url: null, webUrl: null, message: '该仓库没有远程地址' });
+    const rawUrl = remote.refs.fetch || remote.refs.push || '';
+    // 转换为 web URL
+    let webUrl = convertToWebUrl(rawUrl);
+    res.json({ name: remote.name, url: rawUrl, webUrl });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+function convertToWebUrl(gitUrl) {
+  // git@github.com:user/repo.git -> https://github.com/user/repo
+  // https://github.com/user/repo.git -> https://github.com/user/repo
+  // git@gitlab.com:user/repo.git -> https://gitlab.com/user/repo
+  // git@gitee.com:user/repo.git -> https://gitee.com/user/repo
+  if (!gitUrl) return null;
+  let url = gitUrl;
+  // SSH 格式: git@host:user/repo.git
+  const sshMatch = url.match(/^git@([^:]+):(.+?)(\.git)?$/);
+  if (sshMatch) {
+    const host = sshMatch[1];
+    const repo = sshMatch[2];
+    return `https://${host}/${repo}`;
+  }
+  // HTTPS 格式: https://host/user/repo.git
+  const httpsMatch = url.match(/^https?:\/\/([^\/]+\/.+?)(\.git)?$/);
+  if (httpsMatch) {
+    return `https://${httpsMatch[1]}`;
+  }
+  // 已经是 web URL
+  if (url.match(/^https?:\/\/[^\/]+\/[^\/]+/)) {
+    return url.replace(/\.git$/, '');
+  }
+  return null;
+}
 
 // ─── API: 操作日志 ───
 

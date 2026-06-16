@@ -343,6 +343,8 @@ body {
       <span class="repo-branch" id="repoBranch" style="display:none"></span>
     </div>
     <div class="toolbar-right" id="toolbarActions">
+      <button onclick="openInExplorer()" title="在资源管理器中打开">📁 打开</button>
+      <button onclick="openInGitSite()" id="gitSiteBtn" title="在 Git 网站中打开">🌐 网站</button>
       <button onclick="fetchRepo()">📥 Fetch</button>
       <button onclick="pullRepo()">⬇ Pull</button>
       <button class="primary" onclick="pushRepo()">⬆ Push</button>
@@ -486,14 +488,55 @@ function showAddRepo() {
   document.getElementById('modalOverlay').classList.add('open');
 }
 
-async function addRepo() {
+async function addRepo(init) {
   try {
     const dir = document.getElementById('repoDir').value.trim();
     if (!dir) return toast('请输入目录路径', 'error');
-    await api('/api/repos', { method: 'POST', body: { dir } });
+    const result = await api('/api/repos', { method: 'POST', body: { dir, init: !!init } });
+    // 后端返回 { notGit: true } 表示需要确认初始化
+    if (result.notGit) {
+      showInitConfirm(result);
+      return;
+    }
     closeModal();
     await refreshRepos();
-    toast('仓库已添加', 'success');
+    toast(init ? '仓库已初始化并添加' : '仓库已添加', 'success');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ─── 非 git 仓库确认弹窗 ───
+let _pendingInitDir = null;
+
+function showInitConfirm(data) {
+  _pendingInitDir = data.path; // 缓存路径（此时 #repoDir 即将被销毁）
+  const modal = document.getElementById('modalContent');
+  modal.innerHTML = `
+    <h3>⚠️ 该目录不是 Git 仓库</h3>
+    <p style="margin-bottom:12px;color:var(--text2)">
+      目录: <code style="font-size:12px;word-break:break-all">${esc(data.path)}</code>
+    </p>
+    <p style="margin-bottom:16px;font-size:13px">
+      是否在此目录执行 <b>git init</b> 并添加为仓库？
+    </p>
+    <div class="modal-actions">
+      <button onclick="closeModal()">取消</button>
+      <button class="primary" onclick="confirmInitRepo()">初始化并添加</button>
+    </div>
+  `;
+}
+
+async function confirmInitRepo() {
+  const dir = _pendingInitDir; _pendingInitDir = null;
+  if (!dir) return toast('内部错误：未找到待初始化目录', 'error');
+  document.getElementById('modalContent').innerHTML = `
+    <h3>添加 Git 仓库</h3>
+    <p style="color:var(--text3);font-size:13px;margin-bottom:12px">正在初始化...请稍候</p>
+  `;
+  try {
+    await api('/api/repos', { method: 'POST', body: { dir, init: true } });
+    closeModal();
+    await refreshRepos();
+    toast('仓库已初始化并添加', 'success');
   } catch (e) { toast(e.message, 'error'); }
 }
 
@@ -920,6 +963,34 @@ function pushRepo() {
     <label style="font-size:13px"><input type="checkbox" id="pushTags"> 推送所有标签</label>
     <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="doPush()">推送</button></div>`;
   document.getElementById('modalOverlay').classList.add('open');
+}
+
+// ─── 打开资源管理器 ───
+async function openInExplorer() {
+  if (!activeRepoId) { toast('请先选择一个仓库', 'info'); return; }
+  try {
+    await api(`/api/repos/${activeRepoId}/open-in-explorer`, { method: 'POST' });
+    toast('已在资源管理器中打开', 'success');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+
+// ─── 打开 Git 网站 ───
+async function openInGitSite() {
+  if (!activeRepoId) { toast('请先选择一个仓库', 'info'); return; }
+  try {
+    const data = await api(`/api/repos/${activeRepoId}/remote-url`);
+    if (!data.webUrl) {
+      toast(data.message || '该仓库没有远程地址', 'info');
+      return;
+    }
+    // 通过浏览器打开
+    const opened = window.open(data.webUrl, '_blank');
+    if (!opened) {
+      // 如果弹窗被拦截，提示用户复制链接
+      toast(`请手动打开: ${data.webUrl}`, 'info');
+    }
+  } catch (e) { toast(e.message, 'error'); }
 }
 async function doPush() {
   const remote = document.getElementById('pushRemote').value.trim() || 'origin';
