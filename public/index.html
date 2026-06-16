@@ -584,6 +584,7 @@ async function removeRepo() {
 // ─── Tabs ───
 function switchTab(tab) {
   activeTab = tab;
+  selectedFiles = [];
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.querySelector(`[data-tab="${tab}"]`).classList.add('active');
   renderContent();
@@ -615,7 +616,6 @@ async function renderContent() {
 // ─── Status Tab ───
 async function renderStatus() {
   const data = await api(`/api/repos/${activeRepoId}/status`);
-  selectedFiles = [];
   let html = '';
   // status cards
   const staged = data.staged.length;
