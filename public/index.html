@@ -102,6 +102,9 @@ body {
 .toolbar button.danger { background: var(--red); color: #fff; border-color: var(--red); }
 .toolbar button.danger:hover { opacity: 0.85; }
 .toolbar button.small { padding: 4px 10px; font-size: 11px; }
+button.small { padding: 2px 8px; font-size: 11px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; background: var(--bg); color: var(--text); }
+button.small:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.small.danger:hover { background: var(--red); border-color: var(--red); }
 
 /* ─── Tabs ─── */
 .tabs {
@@ -274,13 +277,56 @@ body {
 .branch-chip .chip-del:hover { opacity: 1; color: var(--red); }
 
 /* ─── Remote List ─── */
-.remote-item {
-  display: flex; align-items: center; padding: 8px 12px;
+.remote-card {
   border: 1px solid var(--border); border-radius: var(--radius);
-  margin-bottom: 6px; background: var(--card); gap: 10px;
+  margin-bottom: 10px; background: var(--card); overflow: hidden;
 }
-.remote-item .remote-name { font-weight: 600; font-size: 13px; }
-.remote-item .remote-url { flex: 1; font-size: 12px; color: var(--text3); font-family: monospace; }
+.remote-card-header {
+  display: flex; align-items: center; padding: 10px 14px;
+  background: var(--bg); gap: 10px; border-bottom: 1px solid var(--border);
+}
+.remote-card-header .remote-name { font-weight: 700; font-size: 14px; color: var(--accent); }
+.remote-card-header .remote-badge {
+  font-size: 10px; padding: 2px 6px; border-radius: 10px;
+  background: #e8f5e9; color: #2e7d32;
+}
+.remote-card-header .remote-badge.https { background: #e3f2fd; color: #1565c0; }
+.remote-card-body { padding: 8px 14px; }
+.remote-card-body .remote-url-line {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--text2); font-family: monospace;
+  word-break: break-all;
+}
+.remote-card-actions {
+  display: flex; gap: 6px; padding: 8px 14px;
+  border-top: 1px solid var(--border);
+}
+.remote-card-actions button {
+  font-size: 11px; padding: 3px 10px;
+}
+.remote-wizard {
+  padding: 24px; border: 2px dashed var(--border); border-radius: var(--radius);
+  text-align: center; background: var(--bg);
+}
+.remote-wizard h3 { margin: 0 0 8px 0; color: var(--text1); }
+.remote-wizard p { color: var(--text3); font-size: 13px; margin: 0 0 16px 0; }
+.remote-wizard .wizard-preset {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 16px; border: 1px solid var(--accent);
+  border-radius: var(--radius); background: var(--card); cursor: pointer;
+  font-size: 13px; margin: 0 6px 12px; transition: all .2s;
+}
+.remote-wizard .wizard-preset:hover { background: var(--accent); color: #fff; }
+.remote-wizard .wizard-preset:hover code { color: #fff; }
+.remote-wizard .wizard-preset code { font-size: 12px; color: var(--accent); }
+.remote-config-preview {
+  margin-top: 12px; padding: 12px; background: #1e1e1e; color: #d4d4d4;
+  border-radius: var(--radius); font-family: monospace; font-size: 11px;
+  white-space: pre-wrap; max-height: 200px; overflow-y: auto;
+}
+.remote-config-preview .key { color: #569cd6; }
+.remote-config-preview .val { color: #ce9178; }
+.remote-config-preview .comment { color: #6a9955; }
 
 /* ─── Table Style ─── */
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -655,7 +701,7 @@ async function renderStatus() {
     <button onclick="stageSelected()">暂存选中</button>
     <button onclick="unstageSelected()">取消暂存</button>
     <button class="danger" onclick="discardSelected()">撤销选中</button>
-    <span style="font-size:11px;color:var(--text3);margin-left:8px">已选: <b id="selectCount">0</b></span>
+    <span style="font-size:11px;color:var(--text3);margin-left:8px">已选: <b id="selectCount">${selectedFiles.length}</b></span>
   </div>`;
 
   // Staged files
@@ -934,45 +980,155 @@ async function doCompare() {
 // ─── Remotes Tab ───
 async function renderRemotes() {
   const remotes = await api(`/api/repos/${activeRepoId}/remotes`);
-  let html = `<button onclick="showAddRemote()" style="margin-bottom:12px">➕ 添加远程仓库</button>`;
-  if (remotes.length === 0) { html += '<p style="color:var(--text3)">暂无远程仓库</p>'; return html; }
-  html += remotes.map(r => `
-    <div class="remote-item">
-      <span class="remote-name">${esc(r.name)}</span>
-      <span class="remote-url">${esc(r.refs.fetch || '')}</span>
-      <button class="small" onclick="event.stopPropagation();deleteRemote('${escAttr(r.name)}')">删除</button>
-    </div>
-  `).join('');
+  let html = '';
+  if (remotes.length === 0) {
+    html += `
+    <div class="remote-wizard">
+      <h3>🔗 还没有配置远程仓库</h3>
+      <p>选择一种方式快速配置，或手动填写</p>
+      <div class="wizard-preset" onclick="quickAddRemote('SSH')">
+        🔑 <code>git@github.com:pinyinmingziniuB/<b style="color:var(--accent);background:none">仓库名</b>.git</code>
+      </div>
+      <div class="wizard-preset" onclick="quickAddRemote('HTTPS')">
+        🌐 <code>https://github.com/pinyinmingziniuB/<b style="color:var(--accent);background:none">仓库名</b>.git</code>
+      </div>
+      <br><br>
+      <button onclick="showAddRemote()">✍️ 手动输入</button>
+    </div>`;
+    return html;
+  }
+  html += `<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+    <button onclick="showAddRemote()">➕ 添加远程</button>
+    <button onclick="fetchRepo()">⬇️ 全部 Fetch</button>
+    <button class="primary" onclick="pushRepo()">⬆️ 推送</button>
+  </div>`;
+  for (const r of remotes) {
+    const isSSH = (r.refs.fetch || '').startsWith('git@') || (r.refs.fetch || '').includes('ssh://');
+    const fetchUrl = esc(r.refs.fetch || r.refs.push || '');
+    html += `
+    <div class="remote-card">
+      <div class="remote-card-header">
+        <span class="remote-name">${esc(r.name)}</span>
+        <span class="remote-badge ${isSSH ? '' : 'https'}">${isSSH ? '🔑 SSH' : '🌐 HTTPS'}</span>
+      </div>
+      <div class="remote-card-body">
+        <div class="remote-url-line">
+          <span style="flex:1;word-break:break-all">${fetchUrl}</span>
+          <button class="small" onclick="copyUrl('${escAttr(fetchUrl)}')" title="复制 URL">📋</button>
+          <button class="small" onclick="editRemoteUrl('${escAttr(r.name)}','${escAttr(fetchUrl)}')" title="编辑">✏️</button>
+          <button class="small danger" onclick="deleteRemote('${escAttr(r.name)}')" title="删除">🗑</button>
+        </div>
+      </div>
+      <div class="remote-card-actions">
+        <button onclick="fetchSingleRemote('${escAttr(r.name)}')">⬇️ Fetch</button>
+        <button onclick="pullFromRemote('${escAttr(r.name)}')">↩️ Pull</button>
+        <button onclick="pushToRemote('${escAttr(r.name)}')">⬆️ Push</button>
+        <span style="flex:1"></span>
+        <span style="font-size:10px;color:var(--text3)">远程操作</span>
+      </div>
+    </div>`;
+  }
+  html += `<details style="margin-top:12px"><summary style="cursor:pointer;font-size:12px;color:var(--text3)">📄 .git/config 预览</summary>`;
+  html += `<div class="remote-config-preview"><span class="comment"># .git/config</span>
+`;
+  for (const r of remotes) {
+    html += `<span class="key">[remote "${esc(r.name)}"]</span>
+        <span class="key">url</span> = <span class="val">${esc(r.refs.fetch || r.refs.push || '')}</span>
+        <span class="key">fetch</span> = <span class="val">+refs/heads/*:refs/remotes/${esc(r.name)}/*</span>
+`;
+  }
+  html += `</div></details>`;
   return html;
 }
-function showAddRemote() {
+
+function quickAddRemote(type) {
+  const nm = activeRepo ? (activeRepo.name || activeRepo.path.split(/[\\\/]/).pop()) : 'repo';
+  const url = type === 'SSH'
+    ? `git@github.com:pinyinmingziniuB/${nm}.git`
+    : `https://github.com/pinyinmingziniuB/${nm}.git`;
+  showAddRemote(url);
+}
+
+function showAddRemote(presetUrl) {
+  const du = presetUrl || '';
   document.getElementById('modalContent').innerHTML = `
     <h3>添加远程仓库</h3>
-    <input type="text" id="remoteName" placeholder="名称（如 origin）">
-    <input type="text" id="remoteUrl" placeholder="URL">
+    <input type="text" id="remoteName" placeholder="名称（如 origin）" value="origin">
+    <input type="text" id="remoteUrl" placeholder=" git@github.com:user/repo.git " value="${escAttr(du)}">
     <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="addRemote()">添加</button></div>`;
   document.getElementById('modalOverlay').classList.add('open');
 }
+
 async function addRemote() {
   const name = document.getElementById('remoteName').value.trim();
   const url = document.getElementById('remoteUrl').value.trim();
   if (!name || !url) return toast('请填写完整', 'error');
   try { await api(`/api/repos/${activeRepoId}/remotes`, { method:'POST', body:{name,url} }); closeModal(); await renderContent(); toast('远程已添加', 'success'); } catch(e) { toast(e.message,'error'); }
 }
+
+function editRemoteUrl(name, curUrl) {
+  document.getElementById('modalContent').innerHTML = `
+    <h3>编辑远程: ${esc(name)}</h3>
+    <input type="text" id="editRemoteUrl" placeholder="新 URL" value="${escAttr(curUrl)}">
+    <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="saveRemoteUrl('${escAttr(name)}')">保存</button></div>`;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+async function saveRemoteUrl(name) {
+  const url = document.getElementById('editRemoteUrl').value.trim();
+  if (!url) return toast('URL 不能为空', 'error');
+  try {
+    await api(`/api/repos/${activeRepoId}/remotes/${encodeURIComponent(name)}`, { method:'DELETE' });
+    await api(`/api/repos/${activeRepoId}/remotes`, { method:'POST', body:{name,url} });
+    closeModal(); await renderContent(); toast('远程 URL 已更新', 'success');
+  } catch(e) { toast(e.message,'error'); }
+}
+
+function copyUrl(url) {
+  navigator.clipboard.writeText(url).then(() => toast('已复制 URL', 'success'), () => toast('复制失败', 'error'));
+}
+
 async function deleteRemote(name) {
   if (!confirm(`确定删除远程 "${name}" 吗？`)) return;
   try { await api(`/api/repos/${activeRepoId}/remotes/${encodeURIComponent(name)}`, { method:'DELETE' }); await renderContent(); toast('远程已删除', 'success'); } catch(e) { toast(e.message,'error'); }
 }
+
 async function fetchRepo() {
   try { await api(`/api/repos/${activeRepoId}/fetch`, { method:'POST', body:{} }); await refreshRepos(); await renderContent(); toast('Fetch 完成', 'success'); } catch(e) { toast(e.message,'error'); }
 }
+
+async function fetchSingleRemote(name) {
+  try { await api(`/api/repos/${activeRepoId}/fetch`, { method:'POST', body:{remote:name} }); await refreshRepos(); await renderContent(); toast(`Fetch ${name} 完成`, 'success'); } catch(e) { toast(e.message,'error'); }
+}
+
 async function pullRepo() {
   try { await api(`/api/repos/${activeRepoId}/pull`, { method:'POST', body:{} }); await refreshRepos(); await renderContent(); toast('Pull 完成', 'success'); } catch(e) { toast(e.message,'error'); }
 }
+
+async function pullFromRemote(name) {
+  try {
+    const result = await api(`/api/repos/${activeRepoId}/pull`, { method:'POST', body:{remote:name} });
+    await refreshRepos(); await renderContent();
+    toast(result.message || 'Pull 完成', 'success');
+  } catch(e) { toast(e.message,'error'); }
+}
+
 function pushRepo() {
   document.getElementById('modalContent').innerHTML = `
     <h3>推送</h3>
     <input type="text" id="pushRemote" placeholder="远程名称（默认 origin）" value="origin">
+    <input type="text" id="pushBranch" placeholder="分支名（留空=当前分支）">
+    <label style="font-size:13px"><input type="checkbox" id="pushForce"> 强制推送</label>
+    <label style="font-size:13px"><input type="checkbox" id="pushTags"> 推送所有标签</label>
+    <div class="modal-actions"><button onclick="closeModal()">取消</button><button class="primary" onclick="doPush()">推送</button></div>`;
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function pushToRemote(name) {
+  document.getElementById('modalContent').innerHTML = `
+    <h3>推送到 ${esc(name)}</h3>
+    <input type="hidden" id="pushRemote" value="${escAttr(name)}">
+    <div style="font-size:13px;color:var(--text3);margin-bottom:8px">远程: <b>${esc(name)}</b></div>
     <input type="text" id="pushBranch" placeholder="分支名（留空=当前分支）">
     <label style="font-size:13px"><input type="checkbox" id="pushForce"> 强制推送</label>
     <label style="font-size:13px"><input type="checkbox" id="pushTags"> 推送所有标签</label>
