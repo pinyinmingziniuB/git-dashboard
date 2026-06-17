@@ -1042,7 +1042,8 @@ async function renderRemotes() {
 }
 
 function quickAddRemote(type) {
-  const nm = activeRepo ? (activeRepo.name || activeRepo.path.split(/[\\\/]/).pop()) : 'repo';
+  const r = repos.find(x => x.id === activeRepoId);
+  const nm = r ? (r.name || r.path.replace(/\\/g,'/').split('/').pop()) : 'repo';
   const url = type === 'SSH'
     ? `git@github.com:pinyinmingziniuB/${nm}.git`
     : `https://github.com/pinyinmingziniuB/${nm}.git`;
