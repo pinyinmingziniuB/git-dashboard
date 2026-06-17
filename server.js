@@ -615,8 +615,8 @@ app.post('/api/repos/:id/push', async (req, res) => {
     if (!repoPath) return res.status(404).json({ error: '仓库不存在' });
     const { remote = 'origin', branch, force, tags } = req.body;
     const git = simpleGit(repoPath);
-    const args = [remote];
-    if (branch) args.push(branch);
+    const currentBranch = branch || (await git.revparse(['--abbrev-ref', 'HEAD'])).trim();
+    const args = ['-u', remote, currentBranch];
     if (force) args.push('--force');
     if (tags) args.push('--tags');
     const result = await git.push(args);
